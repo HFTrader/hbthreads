@@ -1,5 +1,8 @@
 #include "StringUtils.h"
 #include <string.h>
+#include <stdio.h>
+#include <ctype.h>
+#include <stdlib.h>
 
 namespace hbthreads {
 
@@ -14,6 +17,7 @@ static void printByte(char* p, int ch) {
 
 void printhex(std::ostream& out, const void* data, uint32_t size,
               const std::string& line_prefix, int NUMITEMS) {
+    if ((data == nullptr) || (NUMITEMS <= 0)) return;
     const uint8_t* p = (const uint8_t*)data;
     int nlines = size / NUMITEMS;
     char* buf = (char*)alloca(5 * NUMITEMS + 6);

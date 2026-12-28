@@ -1,4 +1,5 @@
 #include "PollReactor.h"
+#include <cerrno>
 
 using namespace hbthreads;
 
@@ -14,7 +15,11 @@ void PollReactor::work() {
     // This allows batching multiple monitor()/removeSocket() calls.
     if (_dirty) rebuild();
     if (_fds.empty()) return;
-    int nd = ::poll(_fds.data(), _fds.size(), _timeout.msecs());
+    int nd = ::poll(_fds.data(), _fds.size(), _timeout.pollTimeoutMsecs());
+    if (nd < 0) {
+        if (errno == EINTR) return;
+        return;
+    }
     if (nd > 0) {
         for (pollfd& pfd : _fds) {
             if ((pfd.revents & POLLIN) != 0) {
@@ -22,6 +27,9 @@ void PollReactor::work() {
             }
             if ((pfd.revents & (POLLNVAL | POLLERR)) != 0) {
                 notifyEvent(pfd.fd, EventType::SocketError);
+            }
+            if ((pfd.revents & POLLHUP) != 0) {
+                notifyEvent(pfd.fd, EventType::SocketHangup);
             }
         }
     }

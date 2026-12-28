@@ -5,6 +5,7 @@
 
 #include <iostream>
 #include <array>
+#include <stdio.h>
 
 using namespace hbthreads;
 
@@ -42,7 +43,7 @@ private:
 };
 
 // Let's just define this here for all the examples
-const std::size_t stacksize = 4 * 1024ULL;
+const std::size_t stacksize = 64 * 1024ULL;
 
 void test_poll() {
     Timer timer;

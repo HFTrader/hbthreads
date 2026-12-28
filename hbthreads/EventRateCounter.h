@@ -8,16 +8,22 @@ namespace hbthreads {
 
 struct EventRateCounter {
     EventRateCounter(DateTime expiration_interval, DateTime time_precision)
-        : precision(time_precision), last_index(0), total(0) {
-        int num_intervals = expiration_interval.nsecs() / time_precision.nsecs();
-        slots.resize(num_intervals);
+        : precision(time_precision), last_index(0), slot(0), total(0) {
+        int64_t precision_ns = time_precision.nsecs();
+        if (precision_ns <= 0) precision_ns = 1;
+        int num_intervals =
+            static_cast<int>(expiration_interval.nsecs() / precision_ns);
+        if (num_intervals < 1) num_intervals = 1;
+        slots.resize(static_cast<std::size_t>(num_intervals));
     }
     void add(std::size_t numberOfEvents) {
+        if (slots.empty()) return;
         slots[slot].count += numberOfEvents;
         total += numberOfEvents;
     }
 
     void advance(DateTime dt) {
+        if (slots.empty() || precision.nsecs() <= 0) return;
         std::size_t index = dt.nsecs() / precision.nsecs();
         if (index == last_index) return;
         // std::cout << "Advancing index " << index << " last:" << last_index <<

@@ -40,8 +40,12 @@ public:
     static inline uint64_t rdtsc_ns() noexcept {
 #if defined(__x86_64__) || defined(__i386__)
         uint64_t tsc = rdtsc();
-        // Convert TSC cycles to nanoseconds using pre-calibrated multiplier
-        return (tsc * _ns_per_tick_num) / _ns_per_tick_denom;
+        // Convert TSC cycles to nanoseconds using pre-calibrated multiplier.
+        // 128-bit math avoids overflow of tsc * numerator.
+        unsigned __int128 ns =
+            (static_cast<unsigned __int128>(tsc) * _ns_per_tick_num) /
+            _ns_per_tick_denom;
+        return static_cast<uint64_t>(ns);
 #else
         return rdtsc();  // Already in nanoseconds on non-x86
 #endif
@@ -77,6 +81,9 @@ public:
         uint64_t elapsed_ns = (end_ts.tv_sec - start_ts.tv_sec) * 1000000000ULL +
                               (end_ts.tv_nsec - start_ts.tv_nsec);
         uint64_t elapsed_tsc = end_tsc - start_tsc;
+        if ((elapsed_tsc == 0) || (elapsed_ns == 0)) {
+            return;
+        }
 
         // Calculate conversion factor as a rational number to avoid precision loss
         // ns_per_tick = elapsed_ns / elapsed_tsc

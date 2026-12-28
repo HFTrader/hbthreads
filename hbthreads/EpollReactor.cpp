@@ -4,6 +4,9 @@
 // One the hidden great things about epoll is that you do not need to include
 // its header in the class header file like with poll()
 #include <sys/epoll.h>
+#include <stdio.h>
+#include <errno.h>
+#include <unistd.h>
 
 using namespace hbthreads;
 
@@ -32,9 +35,9 @@ bool EpollReactor::work() {
     // Allocate event buffer on stack (VLA for efficiency)
     // For production HFT, typical values: 256-1024
     epoll_event* events = (epoll_event*)alloca(_max_events * sizeof(epoll_event));
-    int nd = ::epoll_wait(_epollfd, events, _max_events, _timeout.msecs());
+    int nd = ::epoll_wait(_epollfd, events, _max_events, _timeout.pollTimeoutMsecs());
     if (nd < 0) {
-        // This should never happen but it is possible
+        if (errno == EINTR) return true;
         perror("EpollReactor::work() on epoll_wait");
         return false;
     }
@@ -50,8 +53,8 @@ bool EpollReactor::work() {
         if ((ev.events & (EPOLLERR)) != 0) {
             notifyEvent(ev.data.fd, EventType::SocketError);
         }
-        // Notify hangup
-        if ((ev.events & (EPOLLHUP)) != 0) {
+        // Notify hangup, including peer shutdown reported as EPOLLRDHUP
+        if ((ev.events & (EPOLLHUP | EPOLLRDHUP)) != 0) {
             notifyEvent(ev.data.fd, EventType::SocketHangup);
         }
     }
@@ -80,7 +83,7 @@ void EpollReactor::onSocketOps(int fd, Operation ops) {
             // Tells the kernel we do not need to be notified by this socket anymore
             res = epoll_ctl(_epollfd, EPOLL_CTL_DEL, fd, nullptr);
             if (res != 0) {
-                if (errno != EBADF) {
+                if ((errno != EBADF) && (errno != ENOENT)) {
                     perror("EpollReactor::onSocketOps() on epoll_ctl(DEL)");
                 }
             }

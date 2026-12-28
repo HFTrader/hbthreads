@@ -30,4 +30,16 @@ TEST(IntrusiveIndexList, Base) {
         ilist.pop_front();
     }
     EXPECT_TRUE(ilist.empty());
+
+    for (size_t j = 0; j < N; ++j) ilist.push_back(j);
+    EXPECT_EQ(ilist.pop_back(), N - 1);
+    EXPECT_EQ(ilist.back().value, N - 2);
+
+    const XList& clist = ilist;
+    size_t seen = 0;
+    for (auto it = clist.begin(); it != clist.end(); ++it) {
+        EXPECT_EQ(it->value, seen);
+        ++seen;
+    }
+    EXPECT_EQ(seen, N - 1);
 }

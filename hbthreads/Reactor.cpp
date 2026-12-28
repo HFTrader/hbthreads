@@ -42,6 +42,11 @@ void Reactor::removeSocket(int fd) {
     removeSubscriptions(fd);
 }
 
+void Reactor::removeThread(LightThread* othread) {
+    assert(othread != nullptr && "Thread must not be null");
+    removeSubscriptions(othread);
+}
+
 void Reactor::removeSubscriptions(int fd) {
     assert(fd >= 0 && "File descriptor must be valid");
     // Get the first subscription for this file descriptor
@@ -53,6 +58,9 @@ void Reactor::removeSubscriptions(int fd) {
     for (; (is != _socket_subs.end()) && (is->fd == fd); ++is) {
         _thread_subs.erase(Subscription{fd, is->thread});
     }
+    // Nothing was subscribed: leave the kernel registration alone so a second
+    // hangup/error cleanup does not call epoll_ctl(DEL) on an unknown fd.
+    if (first == is) return;
     // Erase all range of subscriptions
     _socket_subs.erase(first, is);
     onSocketOps(fd, Operation::Removed);
@@ -99,18 +107,20 @@ void Reactor::notifyEvent(int fd, EventType type) {
     event.type = type;
     event.fd = fd;
 
-    // Finds the first subscription to this file descriptor
+    // Snapshot subscribers first: resume() may add or remove subscriptions and
+    // would otherwise invalidate the live set iterators.
+    SmallVector<Pointer<LightThread>, 8> subscribers(_mem);
     SocketSubscriberSet::const_iterator it =
         _socket_subs.lower_bound(Subscription{fd, nullptr});
+    for (; (it != _socket_subs.end()) && (it->fd == fd); ++it) {
+        subscribers.push_back(it->thread);
+    }
 
-    // Iterates over all subscriptions to this file descriptor
     using ThreadSet = FlatSet<Pointer<LightThread>>;
     ThreadSet removed(_mem);
-    for (; (it != _socket_subs.end()) && (it->fd == fd); ++it) {
-        if (!it->thread->resume(&event)) {
-            // We cannot remove subscriptions here as it will
-            // invalidate these iterators
-            removed.insert(it->thread);
+    for (const Pointer<LightThread>& thread : subscribers) {
+        if (!thread->resume(&event)) {
+            removed.insert(thread);
         }
     }
     for (const Pointer<LightThread>& th : removed) {

@@ -2,6 +2,9 @@
 
 #include <stddef.h>
 #include <stdio.h>
+#include <stdint.h>  // uint16_t/uint32_t/uint64_t used by the operator<< overloads
+#include <string.h>  // strlen, memcpy
+#include <unistd.h>  // ::write
 
 //! Short story - I was tired of segfaults on the malloc_hook because of the non-reentrant
 //! vsprintf() and bit the bullet to create a stream that does not allocate ever
@@ -23,6 +26,11 @@ struct BufferPrinter {
         return _ptr - _org;
     }
 
+    //! Bytes still available in the fixed buffer
+    size_t remaining() const {
+        return BUFSIZE - size();
+    }
+
     //! Helper - writes buffer to the given file descriptor
     int write(int fd) {
         return ::write(fd, _org, size());
@@ -40,7 +48,9 @@ struct BufferPrinter {
 
     //! Saves the given string into the buffer. This will match pointers only
     friend BufferPrinter& operator<<(BufferPrinter& out, const char* str) {
-        int nb = ::strlen(str);
+        if (str == nullptr) return out;
+        size_t nb = ::strlen(str);
+        if (nb > out.remaining()) nb = out.remaining();
         memcpy(out._ptr, str, nb);
         out._ptr += nb;
         return out;
@@ -49,8 +59,10 @@ struct BufferPrinter {
     //! Saves the given string into the buffer. This will match literal char arrays.
     template <size_t N>
     friend BufferPrinter& operator<<(BufferPrinter& out, const char (&str)[N]) {
-        memcpy(out._ptr, str, N - 1);
-        out._ptr += N - 1;
+        size_t nb = N - 1;
+        if (nb > out.remaining()) nb = out.remaining();
+        memcpy(out._ptr, str, nb);
+        out._ptr += nb;
         return out;
     }
 
@@ -98,6 +110,7 @@ private:
     template <typename T>
     void printhex(const T& x) {
         constexpr size_t N = sizeof(T) * 2;  // 2 chars per byte
+        if (remaining() < N) return;
         T value = x;
         for (size_t j = 0; j < N; ++j) {
             _ptr[N - 1 - j] = digit(value % 16);

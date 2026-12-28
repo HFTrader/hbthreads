@@ -14,13 +14,18 @@
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <stdio.h>
+#include <unistd.h>
 
 using namespace hbthreads;
 
 //! The server will receive an UDP packet and print its contents
 class Server : public LightThread {
+    Pointer<Reactor> _reactor;
+    int _fd;
+
 public:
-    Server() {
+    Server(Reactor* reactor, int fd) : _reactor(reactor), _fd(fd) {
     }
 
     void run() override {
@@ -39,6 +44,7 @@ public:
             socklen_t len = sizeof(cliaddr);
             int n = recvfrom(ev->fd, (char *)buffer, sizeof(buffer) - 1, MSG_WAITALL,
                              (struct sockaddr *)&cliaddr, &len);
+            if (n < 0) continue;
 
             // Guarantee that printf() will not overrun the buffer
             buffer[n] = '\0';
@@ -50,6 +56,7 @@ public:
             // If "quit" was received, finish the loop
             if (::strcmp(buffer, "quit") == 0) break;
         }
+        _reactor->removeSocket(_fd);
         printf("Exiting server loop\n");
     }
 };
@@ -97,6 +104,7 @@ public:
         sendto(fd, hello, sz, MSG_CONFIRM, (const struct sockaddr *)&servaddr,
                sizeof(servaddr));
         printf("Client:%s\n", hello);
+        ::close(fd);
         printf("Exiting client loop\n");
     }
 
@@ -114,14 +122,12 @@ int main() {
 
     // Perhaps we should get this from the command line - or not
     const char *server_address = "127.0.0.1";
-    int server_port = 8080;
-    const std::size_t stacksize = size_t(4 * 1024);
+    int server_port = 18080;
+    const std::size_t stacksize = size_t(64 * 1024);
 
     // Create  the light servers for client and server
     Pointer<Client> client(new Client(server_address, server_port));
     client->start(stacksize);
-    Pointer<Server> server(new Server());
-    server->start(stacksize);
 
     // Creates and starts the timer
     Timer timer;
@@ -134,6 +140,9 @@ int main() {
 
     // Creates the event loop reactor
     Pointer<EpollReactor> mgr(new EpollReactor(storage, DateTime::msecs(500)));
+
+    Pointer<Server> server(new Server(mgr.get(), server_fd));
+    server->start(stacksize);
 
     // Subscribe the client to the timer
     mgr->monitor(timer.fd(), client.get());

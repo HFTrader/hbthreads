@@ -37,12 +37,14 @@ struct DateTime {
 
     //! Returns the date part of the object
     constexpr DateTime date() const {
-        return DateTime(epochns - (epochns % NANOS_IN_DAY));
+        return DateTime(epochns - time().epochns);
     }
 
     //! Returns the time part of the object
     constexpr DateTime time() const {
-        return DateTime(epochns % NANOS_IN_DAY);
+        std::int64_t rem = epochns % NANOS_IN_DAY;
+        if (rem < 0) rem += NANOS_IN_DAY;
+        return DateTime(rem);
     }
 
     //! Constructs a DateTime from hour, minute, second
@@ -82,6 +84,14 @@ struct DateTime {
     //! Returns the number of entire milliseconds
     constexpr std::int64_t msecs() const {
         return epochns / 1000000LL;
+    }
+    //! Timeout in milliseconds for poll()/epoll_wait(). Negative durations
+    //! mean "block forever" (-1). Sub-millisecond positive durations stay 0.
+    constexpr int pollTimeoutMsecs() const {
+        if (epochns < 0) return -1;
+        const std::int64_t ms = epochns / 1000000LL;
+        if (ms > 2147483647LL) return 2147483647;
+        return static_cast<int>(ms);
     }
     //! Returns the number of entire microseconds
     constexpr std::int64_t usecs() const {
@@ -227,13 +237,12 @@ std::ostream& operator<<(std::ostream& out, const DateTime date);
 
 template <int64_t INTERVAL_NSECS>
 constexpr DateTime DateTime::round() const {
-    int64_t rem = epochns % INTERVAL_NSECS;
-    if (rem >= INTERVAL_NSECS / 2) {
-        rem -= INTERVAL_NSECS;
-    } else if (rem <= -INTERVAL_NSECS / 2) {
-        rem += INTERVAL_NSECS;
-    }
-    return DateTime(rem);
+    static_assert(INTERVAL_NSECS > 0, "rounding interval must be positive");
+    const int64_t half = INTERVAL_NSECS / 2;
+    const int64_t shifted = epochns + half;
+    int64_t rem = shifted % INTERVAL_NSECS;
+    if (rem < 0) rem += INTERVAL_NSECS;
+    return DateTime(shifted - rem);
 }
 
 template <int64_t INTERVAL_NSECS>

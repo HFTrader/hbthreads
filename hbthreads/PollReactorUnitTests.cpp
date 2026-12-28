@@ -3,8 +3,14 @@
 #include "LightThread.h"
 #include <sys/eventfd.h>
 #include <unistd.h>
+#include "Pointer.h"
 
 using namespace hbthreads;
+
+// Internal linkage: ReactorUnitTests.cpp defines a different class also named
+// TestThread at file scope, and both link into the same unit_tests binary.
+// Without this the name collision is an ODR violation.
+namespace {
 
 class TestThread : public LightThread {
 public:
@@ -21,6 +27,8 @@ public:
         }
     }
 };
+
+}  // namespace
 
 class PollReactorTest : public ::testing::Test {
 protected:
@@ -43,6 +51,40 @@ protected:
 TEST_F(PollReactorTest, Constructor) {
     PollReactor reactor(buffer);
     EXPECT_FALSE(reactor.active());
+}
+
+TEST_F(PollReactorTest, HeapAllocation) {
+    Pointer<PollReactor> reactor(new PollReactor(buffer, DateTime::msecs(1)));
+    EXPECT_FALSE(reactor->active());
+    reactor->work();
+}
+
+TEST_F(PollReactorTest, HangupEvent) {
+    PollReactor reactor(buffer, DateTime::msecs(50));
+    class HangupThread : public LightThread {
+    public:
+        int events_received = 0;
+        EventType last_event_type = EventType::NA;
+        void run() override {
+            while (true) {
+                Event* ev = wait();
+                events_received++;
+                last_event_type = ev->type;
+                if (ev->type == EventType::SocketHangup) break;
+            }
+        }
+    };
+    Pointer<HangupThread> thread(new HangupThread);
+    thread->start(16 * 1024);
+
+    int fds[2];
+    ASSERT_EQ(pipe(fds), 0);
+    reactor.monitor(fds[0], thread.get());
+    close(fds[1]);
+    reactor.work();
+    EXPECT_EQ(thread->events_received, 1);
+    EXPECT_EQ(thread->last_event_type, EventType::SocketHangup);
+    close(fds[0]);
 }
 
 TEST_F(PollReactorTest, ConstructorWithTimeout) {

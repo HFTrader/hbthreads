@@ -48,6 +48,7 @@ int createAndBindTCPSocket(const char *address, int port) {
     // Bind the socket with the server address
     if (bind(fd, (const struct sockaddr *)&servaddr, sizeof(servaddr)) < 0) {
         perror("createAndBindTCPSocket(): bind() failed");
+        ::close(fd);
         return -1;
     }
 
@@ -85,13 +86,14 @@ bool bindSocket(int fd, const char *address, int port) {
 }
 
 bool setSocketNonBlocking(int sockid) {
-    // non-blocking socket
-    int flags = 0;
-    int res = ::fcntl(sockid, F_GETFL, &flags, sizeof(flags));
-    flags |= O_NONBLOCK;
-    res = ::fcntl(sockid, F_SETFL, flags);
+    int flags = ::fcntl(sockid, F_GETFL, 0);
+    if (flags < 0) {
+        perror("fcntl(F_GETFL):");
+        return false;
+    }
+    int res = ::fcntl(sockid, F_SETFL, flags | O_NONBLOCK);
     if (res < 0) {
-        perror("Multicast fcntl(O_NONBLOCK):");
+        perror("fcntl(O_NONBLOCK):");
         return false;
     }
     return true;
@@ -115,6 +117,10 @@ bool parseIPAddress(const char *address, in_addr *addr) {
 
     // Try as an interface name
     int sockid = socket(PF_INET, SOCK_DGRAM, IPPROTO_IP);  // Create a fake socket
+    if (sockid < 0) {
+        perror("parseIPAddress: socket() failed");
+        return false;
+    }
     struct ifreq ifr;
     memset(&ifr, 0, sizeof(ifr));
 
