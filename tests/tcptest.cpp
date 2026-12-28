@@ -19,6 +19,7 @@
 #include <netinet/in.h>
 #include <cstring>
 #include <stdio.h>
+#include <unistd.h>
 
 using namespace hbthreads;
 
@@ -55,6 +56,8 @@ public:
         int res = ::listen(server_fd, 5);
         if (res < 0) {
             perror("Server::run() listen error");
+            _reactor->removeSocket(server_fd);
+            ::close(server_fd);
             return;
         }
 
@@ -95,6 +98,7 @@ public:
                     if (n <= 0) {
                         // Connection closed or error
                         _reactor->removeSocket(ev->fd);
+                        ::close(ev->fd);
                         continue;
                     }
 
@@ -105,17 +109,23 @@ public:
                     printf("Received: %s\n", buffer);
 
                     // If "quit" was received, finish the loop
-                    if (::strchr(buffer, 0xFF) != NULL) break;
+                    if (::strchr(buffer, 0xFF) != NULL) {
+                        _reactor->removeSocket(ev->fd);
+                        ::close(ev->fd);
+                        break;
+                    }
 
                 } else if ((ev->type == EventType::SocketError) ||
                            (ev->type == EventType::SocketHangup)) {
                     // Something bad happened
                     _reactor->removeSocket(ev->fd);
+                    ::close(ev->fd);
                 }
             }
         }
 
         // be a good citizen
+        _reactor->removeSocket(server_fd);
         ::close(server_fd);
         printf("Exiting server loop\n");
     }
@@ -198,7 +208,12 @@ public:
         _reactor->monitor(timer.fd(), this);
 
         // Connect to server
-        if (!connect(fd)) return;
+        if (!connect(fd)) {
+            _reactor->removeSocket(fd);
+            _reactor->removeSocket(timer.fd());
+            ::close(fd);
+            return;
+        }
 
         // Here we are connected
         for (int counter = 0; counter < 10; ++counter) {
@@ -229,6 +244,9 @@ public:
             perror("Client::run() send");
         }
         printf("Client:%s\n", hello);
+        _reactor->removeSocket(fd);
+        _reactor->removeSocket(timer.fd());
+        ::close(fd);
         printf("Exiting client loop\n");
     }
 };
@@ -243,11 +261,11 @@ int main() {
 
     // Perhaps we should get this from the command line - or not
     const char* server_address = "127.0.0.1";
-    int server_port = 8080;
-    const std::size_t stacksize = 4 * 1024ULL;
+    int server_port = 18080;
+    const std::size_t stacksize = 64 * 1024ULL;
 
     // Creates the event loop reactor
-    Pointer<EpollReactor> mgr(new EpollReactor(storage, DateTime::nsecs(-1)));
+    Pointer<EpollReactor> mgr(new EpollReactor(storage, DateTime::msecs(500)));
 
     // Create  the light servers for client and server
     Pointer<Server> server(new Server(mgr.get(), server_address, server_port));

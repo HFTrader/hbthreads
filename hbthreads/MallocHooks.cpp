@@ -36,7 +36,7 @@ static void* malloc_hook(size_t size, void* caller) {
     void* result;
     malloc_hook_active = 0;
     result = malloc(size);
-    BufferPrinter<64> bf;
+    BufferPrinter<256> bf;
     bf << "malloc(" << size << ")=" << result << " Caller:" << caller << "\n";
     bf.printerr();
     malloc_hook_active = 1;
@@ -46,7 +46,7 @@ static void* malloc_hook(size_t size, void* caller) {
 // Hook function for free calls - logs deallocation details and caller
 static void free_hook(void* ptr, void* caller) {
     malloc_hook_active = 0;
-    BufferPrinter<64> bf;
+    BufferPrinter<256> bf;
     bf << "free(" << ptr << ") caller:" << caller << "\n";
     bf.printerr();
     free(ptr);
@@ -57,7 +57,7 @@ static void free_hook(void* ptr, void* caller) {
 static void* calloc_hook(size_t nmemb, size_t size, void* caller) {
     malloc_hook_active = 0;
     void* result = calloc(nmemb, size);
-    BufferPrinter<64> bf;
+    BufferPrinter<256> bf;
     bf << "calloc(" << nmemb << "," << size << ") = " << result << "  caller:" << caller
        << "\n";
     bf.printerr();
@@ -69,7 +69,7 @@ static void* calloc_hook(size_t nmemb, size_t size, void* caller) {
 static void* realloc_hook(void* ptr, size_t size, void* caller) {
     malloc_hook_active = 0;
     void* result = realloc(ptr, size);
-    BufferPrinter<64> bf;
+    BufferPrinter<256> bf;
     bf << "realloc(" << ptr << "," << size << ") = " << result << "  caller:" << caller
        << "\n";
     bf.printerr();

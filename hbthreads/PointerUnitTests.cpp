@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 #include "Pointer.h"
+#include <cstdint>
 
 using namespace hbthreads;
 
@@ -208,6 +209,11 @@ TEST(PointerDeathTest, NullStorageCheck) {
         "storage must be initialized");
     storage = saved;
 #endif
+}
+
+TEST_F(PointerTest, HeapObjectsAreMaxAligned) {
+    Pointer<TestObject> ptr(new TestObject(42));
+    EXPECT_EQ(reinterpret_cast<std::uintptr_t>(ptr.get()) % alignof(std::max_align_t), 0u);
 }
 
 // Test hash function support for use in unordered containers

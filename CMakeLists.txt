@@ -11,7 +11,7 @@ set( LOCAL_BOOST_INCLUDE_PREFIX "${LOCAL_BOOST_PREFIX}/include" CACHE PATH "Loca
 set( BUILD_SHARED_LIBS ON CACHE BOOL "Build shared or static libraries" )
 set( BUILD_TESTS ON CACHE BOOL "Build internal unit tests")
 set( BUILD_BENCHMARKS OFF CACHE BOOL "Build performance benchmarks")
-set( CMAKE_BUILD_TYPE "RELEASE" CACHE STRING "Default build type" )
+set( CMAKE_BUILD_TYPE "Release" CACHE STRING "Default build type" )
 set( CMAKE_EXPORT_COMPILE_COMMANDS "ON" CACHE BOOL "Exports a database for clang-tidy")
 
 set( HBTHREADS_USES_CLANG_TIDY OFF CACHE BOOL "Add clang-tidy during compilation" )
@@ -46,7 +46,7 @@ endif()
 #----------------------------------------------------------------------------------------
 # Performance optimization flags for HFT systems
 #----------------------------------------------------------------------------------------
-if(CMAKE_BUILD_TYPE MATCHES "Release")
+if(CMAKE_BUILD_TYPE MATCHES "[Rr]elease")
     message(STATUS "Enabling HFT performance optimizations for Release build")
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         # CPU-specific optimizations (use native instruction set)

@@ -126,44 +126,42 @@ template <typename T, typename Index, IntrusiveIndexListHook<Index> T::*HookType
 class IntrusiveIndexListConstIterator {
 public:
     using List = IntrusiveIndexList<T, Index, HookType, Container>;
-    using Type = IntrusiveIndexListIterator<T, Index, HookType, Container>;
+    using Type = IntrusiveIndexListConstIterator<T, Index, HookType, Container>;
     using Head = IntrusiveIndexListHead<Index>;
     using Hook = IntrusiveIndexListHook<Index>;
     using difference_type = std::ptrdiff_t;
     using iterator_category = std::bidirectional_iterator_tag;
     using value_type = T;
-    using pointer = T*;
+    using pointer = const T*;
     using const_pointer = const T*;
-    using reference = T&;
+    using reference = const T&;
 
     IntrusiveIndexListConstIterator(const List& alist) : list(alist) {
         prev = Head::NullIndex;
         cur = list._head.first;
     }
     // NOLINTBEGIN(bugprone-easily-swappable-parameters)
-    explicit IntrusiveIndexListConstIterator(List& alist, Index prev, Index current)
+    explicit IntrusiveIndexListConstIterator(const List& alist, Index prev, Index current)
         : list(alist), prev(prev), cur(current) {
     }
     // NOLINTEND(bugprone-easily-swappable-parameters)
-    pointer operator()() {
-        return &list._items[cur];
-    }
     const_pointer operator()() const {
         return &list._items[cur];
     }
     reference operator*() const {
         return list._items[cur];
     }
-    pointer operator->() const {
+    const_pointer operator->() const {
         return &list._items[cur];
     }
     Type& operator++() {
+        prev = cur;
         cur = hook().next;
         return *this;
     }
     Type operator++(int) {
         Type tmp = *this;
-        cur = hook().next;
+        ++(*this);
         return tmp;
     }
     Type& operator--() {
@@ -173,15 +171,14 @@ public:
     }
     Type operator--(int) {
         Type tmp = *this;
-        cur = prev;
-        prev = hook().prev;
+        --(*this);
         return tmp;
     }
     bool operator==(const Type& rhs) const {
-        return cur == rhs.ptr;
+        return cur == rhs.cur;
     }
     bool operator!=(const Type& rhs) const {
-        return cur != rhs.ptr;
+        return cur != rhs.cur;
     }
 
 private:
@@ -190,12 +187,6 @@ private:
     Index cur;
     const_pointer ptr() const {
         return &list._items[cur];
-    }
-    pointer ptr() {
-        return &list._items[cur];
-    }
-    Hook& hook() {
-        return ptr()->*HookType;
     }
     const Hook& hook() const {
         return ptr()->*HookType;
@@ -332,7 +323,7 @@ public:
         }
         _head.counter += 1;
     }
-    inline pointer pop_back() {
+    inline Index pop_back() {
         if (_head.last != NullIndex) {
             Index tmp = _head.last;
             Index penultimate = hook(_head.last).prev;

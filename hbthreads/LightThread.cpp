@@ -54,7 +54,7 @@ bool LightThread::resume(Event* event) {
     // legitimately hit this: a Reactor holding several subscriptions for one
     // thread will resume it once per ready event, and any of those can be the
     // one that lets run() return. Report completion instead of crashing.
-    if (_finished) return false;
+    if (_finished || (_stack_size == 0)) return false;
 
     // Will jump back to where the thread left, typically after the
     // first line in wait()
@@ -68,6 +68,9 @@ void LightThread::start(size_t stack_size) {
     // Prevent double initialization
     if (_stack_size > 0) {
         return;  // Already started
+    }
+    if (stack_size == 0) {
+        return;
     }
 
     _stack_size = stack_size;

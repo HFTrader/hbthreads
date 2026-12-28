@@ -199,6 +199,26 @@ TEST(DateTime, RoundBugRegression) {
 }
 
 // Test the power-of-2 optimization added later
+TEST(DateTime, TemplatedRoundMatchesRuntime) {
+    DateTime time = DateTime::nsecs(1500);
+    EXPECT_EQ(time.round(DateTime::nsecs(1000)).nsecs(), 2000);
+    EXPECT_EQ(time.round<1000>().nsecs(), 2000);
+    time = DateTime::nsecs(1400);
+    EXPECT_EQ(time.round<1000>().nsecs(), 1000);
+}
+
+TEST(DateTime, NegativeDateAndTime) {
+    DateTime neg = DateTime::nsecs(-1);
+    EXPECT_EQ(neg.date().nsecs(), -DateTime::NANOS_IN_DAY);
+    EXPECT_EQ(neg.time().nsecs(), DateTime::NANOS_IN_DAY - 1);
+}
+
+TEST(DateTime, PollTimeoutMsecs) {
+    EXPECT_EQ(DateTime::nsecs(-1).pollTimeoutMsecs(), -1);
+    EXPECT_EQ(DateTime::msecs(0).pollTimeoutMsecs(), 0);
+    EXPECT_EQ(DateTime::msecs(25).pollTimeoutMsecs(), 25);
+}
+
 TEST(DateTime, RoundPowerOfTwo) {
     // Test power-of-2 intervals (uses fast bit-masking path)
     std::vector<int64_t> power_of_2_intervals = {

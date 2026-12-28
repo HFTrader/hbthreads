@@ -13,6 +13,8 @@
 
 #pragma once
 #include "ImportedTypes.h"
+#include <cstddef>
+#include <new>
 
 namespace hbthreads {
 
@@ -70,6 +72,15 @@ public:
     virtual ~ObjectCounter() noexcept {
     }
 
+    // Bytes reserved before the object so the returned pointer keeps
+    // max_align_t alignment. A raw sizeof(IntrusiveSizeType) prefix left
+    // heap objects 4-byte aligned and aborted types such as PollReactor.
+    static constexpr std::size_t allocationHeaderSize() {
+        constexpr std::size_t alignment = alignof(std::max_align_t);
+        constexpr std::size_t raw = sizeof(IntrusiveSizeType);
+        return (raw + alignment - 1) / alignment * alignment;
+    }
+
     // Custom operator new using thread-local memory storage
     // Embeds allocation size before the returned pointer for deallocation
     void* operator new(size_t size) {
@@ -77,29 +88,36 @@ public:
         assert(storage != nullptr &&
                "Thread-local storage must be initialized before allocating Object "
                "subclasses");
+        if (storage == nullptr) {
+            throw std::bad_alloc();
+        }
 
         // This will catch bad things in debug mode
         assert(size < std::numeric_limits<IntrusiveSizeType>::max());
         assert(_library_counter_size == sizeof(IntrusiveCounterType));
         assert(_library_chunk_size == sizeof(IntrusiveSizeType));
 
-        // Allocates oversized space
-        uint8_t* ptr = (uint8_t*)storage->allocate(size + sizeof(IntrusiveSizeType));
-        // Embed the counter
-        *((IntrusiveSizeType*)ptr) = size;
-        // Returns pointer to after the counter
-        return ptr + sizeof(IntrusiveSizeType);
+        const std::size_t header = allocationHeaderSize();
+        const std::size_t total = size + header;
+        uint8_t* ptr =
+            (uint8_t*)storage->allocate(total, alignof(std::max_align_t));
+        // Embed the object size; delete reconstructs the full allocation size
+        *((IntrusiveSizeType*)ptr) = static_cast<IntrusiveSizeType>(size);
+        return ptr + header;
     }
 
     // Custom operator delete for deallocation
     // Retrieves embedded size and calls storage deallocator
     void operator delete(void* p) noexcept {
-        // Gets pointer to the original space
-        uint8_t* ptr = ((uint8_t*)p) - sizeof(IntrusiveSizeType);
-        // Retrieves the size
+        if (p == nullptr) return;
+        const std::size_t header = allocationHeaderSize();
+        uint8_t* ptr = ((uint8_t*)p) - header;
         size_t size = *((IntrusiveSizeType*)ptr);
-        // Calls the memory storage deallocator with the pointer and size
-        storage->deallocate(ptr, size);
+        storage->deallocate(ptr, size + header, alignof(std::max_align_t));
+    }
+
+    void operator delete(void* p, size_t) noexcept {
+        operator delete(p);
     }
 
 private:

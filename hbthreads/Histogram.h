@@ -44,7 +44,7 @@ struct Histogram {
 
     void reset() {
         minvalue = std::numeric_limits<double>::max();
-        maxvalue = std::numeric_limits<double>::min();
+        maxvalue = std::numeric_limits<double>::lowest();
         for (auto& bin : bins) {
             bin.sum = bin.sum2 = 0;
             bin.count = 0;
@@ -70,7 +70,7 @@ struct Histogram {
         bin.count += 1;
     }
 
-    uint64_t sum() const {
+    double sum() const {
         double sum = 0;
         for (const Bin& bin : bins) {
             sum += bin.sum;
@@ -88,10 +88,15 @@ struct Histogram {
 
     double percentile(double pct) {
         uint64_t totalcount = count();
+        if (totalcount == 0) {
+            return std::numeric_limits<double>::quiet_NaN();
+        }
         uint64_t counter = 0;
-        double target = (pct / 100) * totalcount;
+        double target = (pct / 100.0) * static_cast<double>(totalcount);
+        if (target < 1.0) target = 1.0;
         for (size_t j = 0; j < bins.size(); ++j) {
             const Bin& bin(bins[j]);
+            if (bin.count == 0) continue;
             counter += bin.count;
             if (counter >= target) {
                 return bin.sum / bin.count;

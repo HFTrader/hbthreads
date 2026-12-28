@@ -127,6 +127,27 @@ TEST(Histogram, ClampingBehavior) {
     EXPECT_EQ(hist.count(), 199);
 }
 
+TEST(Histogram, NegativeMaxValue) {
+    Histogram<10> hist(-100.0, -1.0);
+    hist.add(-50.0);
+    hist.add(-10.0);
+    EXPECT_EQ(hist.minvalue, -50.0);
+    EXPECT_EQ(hist.maxvalue, -10.0);
+}
+
+TEST(Histogram, FractionalSum) {
+    Histogram<10> hist(0.0, 10.0);
+    hist.add(1.25);
+    hist.add(1.25);
+    EXPECT_DOUBLE_EQ(hist.sum(), 2.5);
+}
+
+TEST(Histogram, PercentileZeroUsesFirstSample) {
+    Histogram<10> hist(0.0, 10.0);
+    hist.add(3.0);
+    EXPECT_DOUBLE_EQ(hist.percentile(0), 3.0);
+}
+
 TEST(Histogram, Summary) {
     Histogram<100> hist(0.0, 100.0);
 

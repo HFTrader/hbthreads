@@ -224,6 +224,20 @@ TEST_F(ReactorTest, Active) {
     close(fd);
 }
 
+TEST_F(ReactorTest, RemoveThread) {
+    EpollReactor reactor(buffer);
+    Pointer<TestThread> thread(new TestThread);
+    thread->start(4 * 1024);
+
+    int fd = eventfd(0, EFD_NONBLOCK);
+    ASSERT_GE(fd, 0);
+    reactor.monitor(fd, thread.get());
+    EXPECT_TRUE(reactor.active());
+    reactor.removeThread(thread.get());
+    EXPECT_FALSE(reactor.active());
+    close(fd);
+}
+
 TEST_F(ReactorTest, RemoveNonExistentSocket) {
     EpollReactor reactor(buffer);
 

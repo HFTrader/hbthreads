@@ -25,6 +25,12 @@ TEST(EventRateCounter, Basic) {
     }
 }
 
+TEST(EventRateCounter, AddBeforeAdvance) {
+    EventRateCounter counter(DateTime::secs(1), DateTime::msecs(10));
+    counter.add(1);
+    EXPECT_EQ(counter.count(), 1u);
+}
+
 TEST(EventRateCounter, Cycle) {
     EventRateCounter counter(DateTime::secs(1), DateTime::msecs(1));
     DateTime now = DateTime::now();
